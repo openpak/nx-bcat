@@ -3,3 +3,9 @@
 .tmp/
 next-session.md
 NEXT-SESSION.md
+
+# Operator data belongs outside the source tree.
+/datasets/
+/secrets/
+/data/
+/fixtures/

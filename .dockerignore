@@ -1,0 +1,13 @@
+# Only send build inputs. Operator assets and signing files stay on the host.
+**
+!go.mod
+!*.go
+!vendor/
+!openpak-bcat-public.pem
+!bcatcontainer/**/*.go
+!byml/**/*.go
+!cmd/**/*.go
+!nativebcat/**/*.go
+!newsexperiment/**/*.go
+!newsformat/**/*.go
+!s2rotation/**/*.go

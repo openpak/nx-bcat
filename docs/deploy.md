@@ -45,3 +45,9 @@ but no signed tree, so a plain restart would fall back to the static one).
 Releases are tags: `v*.*.*` publishes `ghcr.io/openpak/nx-bcat`.
 `bcatcontainer`, `newsformat`, `newsexperiment` and `nativebcat` are ports of the news repo's
 packages of the same names; a fix there applies here as a patch.
+
+## Process termination
+
+Send `SIGTERM` or `SIGINT` and allow at least ten seconds before forcing a stop.
+Allow active requests up to six seconds to finish. Long-lived connections can close at the deadline.
+Check the service logs before retrying interrupted writes.

@@ -1,5 +1,9 @@
 # Changelog — nx-bcat
 
+## v0.1.8 — 2026-12-14
+
+- Handle termination during service restarts. Allow active requests up to six seconds to finish. Long-lived connections can close at the deadline.
+
 ## v0.1.5 -- 2026-11-05
 
 - Native game data lists now carry `topic_id`, `service_status`, `na_required`, `test_distribution` and `required_application_version` before `directories`. The 23.0.1 bcat list parser fails the document at the start of `directories` unless the first four were read, and the sync then ends with 2122-0203 (seen on a real Switch with Tetris 99, whose title has no published data and got the empty list). Applies to every `nx_data_*` list, empty or not (openpak/prds#49).

@@ -19,10 +19,8 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"os/signal"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/openpak/nx-common/httplog"
@@ -107,6 +105,8 @@ func (s *server) internalAPI() http.Handler {
 }
 
 func main() {
+	listeners := newHTTPGroup()
+	defer listeners.stop()
 	data := getenv("NX_DATA", "/data")
 	penneURL := os.Getenv("NX_PENNE_URL")
 	if penneURL == "" {
@@ -145,18 +145,17 @@ func main() {
 		s.native = mux
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	ctx := listeners.ctx
 	poll, err := time.ParseDuration(getenv("NX_BCAT_POLL", "5m"))
 	if err != nil {
 		log.Fatalf("%s NX_BCAT_POLL: %v", logPrefix, err)
 	}
 	go s.tree.run(ctx, poll)
-	go func() {
+	{
 		addr := getenv("NX_API_ADDR", ":20070")
 		log.Printf("%s internal API listening %s", logPrefix, addr)
-		log.Fatal(http.ListenAndServe(addr, s.internalAPI()))
-	}()
+		listeners.listen(&http.Server{Addr: addr, Handler: s.internalAPI()})
+	}
 	srv := &http.Server{
 		Addr: getenv("NX_ADDR", ":21000"), Handler: s,
 		TLSConfig: nxtls.ServerConfig(logPrefix, fixedNames, getenv("NX_CA_DIR", "/data/ca"), debug),
@@ -165,5 +164,6 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10,
 	}
 	log.Printf("%s listening %s; news %s; penne %s; game data %v", logPrefix, srv.Addr, adminURL, penneURL, s.native != nil)
-	log.Fatal(srv.ListenAndServeTLS("", ""))
+	listeners.start(srv, func() error { return srv.ListenAndServeTLS("", "") })
+	listeners.wait()
 }

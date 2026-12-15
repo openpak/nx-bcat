@@ -194,7 +194,12 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
-		snapshot, err := s.compile(r.Context(), title)
+		// Both Splatoon 2 editions consume the same signed rotation and file URLs.
+		datasetTitle := title
+		if title == "01003bc0000a0000" {
+			datasetTitle = "0100f8f0000a2000"
+		}
+		snapshot, err := s.compile(r.Context(), datasetTitle)
 		if errors.Is(err, ErrNotFound) {
 			empty, err := s.emptyList(title)
 			if err != nil {

@@ -6,6 +6,11 @@ dataset (`<datasets>/0100f8f0000a2000/`, see the news repo's `native-game-bcat.m
 and serves that dataset. `cmd/s2rotation` generates those three files so the rotation does not
 run out.
 
+The list request for `01003bc0000a0000` uses the signed list for `0100f8f0000a2000`,
+including its topic ID and file URLs. Publish only the latter dataset. Both editions
+pick up each rotation together. If the dataset expires, each receives an empty list
+with its own topic ID.
+
 ## What it does
 
     s2rotation -root <datasets> [-days 365] [-now RFC3339] [-n]      regenerate in place

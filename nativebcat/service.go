@@ -194,9 +194,9 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
-		// Both Splatoon 2 editions consume the same signed rotation and file URLs.
+		// All three regional Splatoon 2 editions (US, EU, JP) share the signed rotation and file URLs.
 		datasetTitle := title
-		if title == "01003bc0000a0000" {
+		if title == "01003bc0000a0000" || title == "01003c700009c000" {
 			datasetTitle = "0100f8f0000a2000"
 		}
 		snapshot, err := s.compile(r.Context(), datasetTitle)

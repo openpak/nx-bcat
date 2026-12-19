@@ -1,5 +1,9 @@
 # Changelog — nx-bcat
 
+## Unreleased
+
+- Splatoon 2 JP BCAT alias (`nativebcat/service.go`, `openpak/prds#613`): alias Japanese Splatoon 2 (`01003c700009c000`) alongside US (`01003bc0000a0000`) to the shared `0100f8f0000a2000` rotation, Salmon Run, and Splatfest dataset.
+
 ## v0.1.8 — 2026-12-14
 
 - Handle termination during service restarts. Allow active requests up to six seconds to finish. Long-lived connections can close at the deadline.

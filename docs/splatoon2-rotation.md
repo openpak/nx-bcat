@@ -6,9 +6,9 @@ dataset (`<datasets>/0100f8f0000a2000/`, see the news repo's `native-game-bcat.m
 and serves that dataset. `cmd/s2rotation` generates those three files so the rotation does not
 run out.
 
-The list request for `01003bc0000a0000` uses the signed list for `0100f8f0000a2000`,
-including its topic ID and file URLs. Publish only the latter dataset. Both editions
-pick up each rotation together. If the dataset expires, each receives an empty list
+The list requests for `01003bc0000a0000` (US) and `01003c700009c000` (JP) use the signed list for `0100f8f0000a2000` (EU),
+including its topic ID and file URLs. Publish only the EU dataset. All three regional editions
+pick up each rotation, Salmon Run shift, and Splatfest together. If the dataset expires, each receives an empty list
 with its own topic ID.
 
 ## What it does

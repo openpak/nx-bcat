@@ -64,10 +64,12 @@ func TestNativeAndEmulatorSharePayloadBytes(t *testing.T) {
 	if err != nil || list.Code != 200 {
 		t.Fatalf("list: %d %v", list.Code, err)
 	}
-	regional := httptest.NewRecorder()
-	mux.ServeHTTP(regional, httptest.NewRequest("GET", "/api/nx/v1/list/nx_data_01003bc0000a0000", nil))
-	if regional.Code != 200 || !bytes.Equal(regional.Body.Bytes(), list.Body.Bytes()) {
-		t.Fatal("regional Splatoon 2 request did not return the same signed list")
+	for _, alt := range []string{"01003bc0000a0000", "01003c700009c000"} {
+		regional := httptest.NewRecorder()
+		mux.ServeHTTP(regional, httptest.NewRequest("GET", "/api/nx/v1/list/nx_data_"+alt, nil))
+		if regional.Code != 200 || !bytes.Equal(regional.Body.Bytes(), list.Body.Bytes()) {
+			t.Fatalf("regional Splatoon 2 request (%s) did not return the same signed list", alt)
+		}
 	}
 	digest := md5.Sum(data)
 	path := "/bcat/" + title + "/" + hex.EncodeToString(hash[:8]) + "/vsdata/VSSetting_0.byaml"

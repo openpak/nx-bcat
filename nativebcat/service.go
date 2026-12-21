@@ -60,6 +60,18 @@ func NewService(src Source, key *rsa.PrivateKey, origin string) (*Service, error
 	return s, nil
 }
 
+// titleDirectories lists BCAT directory names that a title syncs individually
+// via RequestSyncDeliveryCacheWithDirectoryName even when no files are
+// published. Switch firmware (23.0.1 bcat) fails a named-directory sync with
+// 2122-0002 (ResultTargetNotFound) when the directory is absent from
+// $.directories[*], whereas an empty directory entry (data_list: []) succeeds
+// and lets the title handle missing files silently.
+var titleDirectories = map[string][]string{
+	// Tetris 99 (010040600C5CE000, v2.6.0): announce_info, event_info_02,
+	// setting_data, theme_data_03.
+	"010040600c5ce000": {"announce_info", "event_info_02", "setting_data", "theme_data_03"},
+}
+
 // emptyList is the signed list a title with nothing published gets.
 func (s *Service) emptyList(title string) ([]byte, error) {
 	s.mutex.Lock()
@@ -67,12 +79,49 @@ func (s *Service) emptyList(title string) ([]byte, error) {
 	if b, ok := s.empty[title]; ok {
 		return b, nil
 	}
-	b, err := s.signList(title, []any{})
+	groups := map[string][]any{}
+	for _, dir := range titleDirectories[title] {
+		groups[dir] = []any{}
+	}
+	directories, err := buildDirectories(groups)
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.signList(title, directories)
 	if err != nil {
 		return nil, err
 	}
 	s.empty[title] = b
 	return b, nil
+}
+
+func buildDirectories(groups map[string][]any) ([]any, error) {
+	names := make([]string, 0, len(groups))
+	for name := range groups {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	directories := make([]any, 0, len(names))
+	for _, name := range names {
+		list := groups[name]
+		if list == nil {
+			list = []any{}
+		}
+		encoded, err := newsformat.Encode(list)
+		if err != nil {
+			return nil, err
+		}
+		// The directory digest is an opaque revision marker. Derive it
+		// from the complete, ordered descriptors so any file change updates it.
+		digest := md5.Sum(encoded)
+		directories = append(directories, newsformat.Map{
+			{Key: "name", Value: name},
+			{Key: "mode", Value: "sync"},
+			{Key: "digest", Value: digestText(digest)},
+			{Key: "data_list", Value: list},
+		})
+	}
+	return directories, nil
 }
 
 // signList encodes the data list. The firmware's list parser refuses the document at the start of
@@ -109,6 +158,9 @@ func (s *Service) compile(ctx context.Context, title string) (*snapshot, error) 
 	}
 	result := &snapshot{files: map[string][]byte{}, mod: mod}
 	groups := map[string][]any{}
+	for _, dir := range titleDirectories[title] {
+		groups[dir] = []any{}
+	}
 	files := append([]DatasetFile(nil), d.Files...)
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	for _, f := range files {
@@ -148,26 +200,9 @@ func (s *Service) compile(ctx context.Context, title string) (*snapshot, error) 
 			{Key: "data_id", Value: binary.BigEndian.Uint64(hash[:8])},
 		})
 	}
-	names := make([]string, 0, len(groups))
-	for name := range groups {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	directories := []any{}
-	for _, name := range names {
-		encoded, err := newsformat.Encode(groups[name])
-		if err != nil {
-			return nil, err
-		}
-		// The directory digest is an opaque revision marker. Derive it
-		// from the complete, ordered descriptors so any file change updates it.
-		digest := md5.Sum(encoded)
-		directories = append(directories, newsformat.Map{
-			{Key: "name", Value: name},
-			{Key: "mode", Value: "sync"},
-			{Key: "digest", Value: digestText(digest)},
-			{Key: "data_list", Value: groups[name]},
-		})
+	directories, err := buildDirectories(groups)
+	if err != nil {
+		return nil, err
 	}
 	result.list, err = s.signList(title, directories)
 	if err != nil {

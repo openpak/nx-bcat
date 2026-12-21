@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tetris 99 named BCAT directory stubs (`nativebcat/service.go`, `openpak/prds#698`): always include `announce_info`, `event_info_02`, `setting_data`, and `theme_data_03` in `nx_data_010040600c5ce000` (with `data_list: []` when unpublished, merged with published files such as Maximus Cup `event_info_02/event.dat`). Prevents firmware `2122-0002` (`ResultTargetNotFound`) on Tetris 99's `RequestSyncDeliveryCacheWithDirectoryName` startup syncs.
 - Splatoon 2 JP BCAT alias (`nativebcat/service.go`, `openpak/prds#613`): alias Japanese Splatoon 2 (`01003c700009c000`) alongside US (`01003bc0000a0000`) to the shared `0100f8f0000a2000` rotation, Salmon Run, and Splatfest dataset.
 
 ## v0.1.8 — 2026-12-14

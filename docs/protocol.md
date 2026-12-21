@@ -29,4 +29,7 @@ stored build when news is down. A first load pushes nothing (every console fetch
 
 A hostname that is not `bcat-*` is answered 421 and logged. An unmapped bcat route is logged and
 404s; a topics or list request nothing publishes gets the signed-empty msgpack document nx-baas
-always gave (`legacy.go`).
+always gave (`legacy.go`), except titles that sync specific BCAT directories by name
+(`RequestSyncDeliveryCacheWithDirectoryName`, such as Tetris 99 `010040600c5ce000`:
+`announce_info`, `event_info_02`, `setting_data`, `theme_data_03`) retain empty `mode: "sync"`
+directory entries so the firmware does not fail the named sync with `2122-0002`.

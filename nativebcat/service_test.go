@@ -124,3 +124,72 @@ func TestNativeDigestRoundTripMatchesFirmwareWordParser(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestTetris99NamedDirectoriesPresentWhenEmptyAndPartial(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	title := "010040600c5ce000"
+	eventBytes := []byte("{Id:1\x00Rom:0\x00Mode:1\x00BeginDate:1700000000\x00EndDate:1700086400\x00EraseDate:1700172800\x00}")
+	eventHash := sha256.Sum256(eventBytes)
+	source := &testSource{
+		expired: true,
+		data:    eventBytes,
+		d: &Dataset{
+			TitleID: title,
+			Files: []DatasetFile{{
+				Path:   "event_info_02/event.dat",
+				Key:    "event",
+				Size:   int64(len(eventBytes)),
+				SHA256: hex.EncodeToString(eventHash[:]),
+			}},
+		},
+	}
+	s, err := NewService(source, key, "https://bcat-data-lp1.cdn.nintendo.net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	s.RegisterRoutes(mux)
+
+	// Without a published dataset, all four directories Tetris 99 syncs by name
+	// must be present as empty sync entries so firmware does not fail with 2122-0002.
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/nx/v1/list/nx_data_"+title, nil))
+	if rec.Code != 200 {
+		t.Fatalf("empty list status: %d", rec.Code)
+	}
+	decoded, err := bcatcontainer.Verify(rec.Body.Bytes(), nil, &key.PublicKey)
+	if err != nil {
+		t.Fatalf("verify empty list: %v", err)
+	}
+	emptyEncoded, err := newsformat.Encode([]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	emptyDigest := digestText(md5.Sum(emptyEncoded))
+	for _, want := range []string{"announce_info", "event_info_02", "setting_data", "theme_data_03", emptyDigest} {
+		if !bytes.Contains(decoded, []byte(want)) {
+			t.Errorf("empty Tetris 99 list missing %q", want)
+		}
+	}
+
+	// With a partial dataset (only event_info_02/event.dat), event_info_02 carries
+	// the published file while the remaining three directories stay present as empty entries.
+	source.expired = false
+	rec2 := httptest.NewRecorder()
+	mux.ServeHTTP(rec2, httptest.NewRequest("GET", "/api/nx/v1/list/nx_data_"+title, nil))
+	if rec2.Code != 200 {
+		t.Fatalf("partial list status: %d", rec2.Code)
+	}
+	decoded2, err := bcatcontainer.Verify(rec2.Body.Bytes(), nil, &key.PublicKey)
+	if err != nil {
+		t.Fatalf("verify partial list: %v", err)
+	}
+	for _, want := range []string{"announce_info", "event_info_02", "event.dat", "setting_data", "theme_data_03", emptyDigest} {
+		if !bytes.Contains(decoded2, []byte(want)) {
+			t.Errorf("partial Tetris 99 list missing %q", want)
+		}
+	}
+}

@@ -70,18 +70,68 @@ func TestVSDeterministicAndValid(t *testing.T) {
 	}
 }
 
-func TestCoopOnlyAppends(t *testing.T) {
+func TestCoop24x7ClosesUpcomingGapsAndAppendsBackToBack(t *testing.T) {
+	tmpl := tmplCoop()
 	now := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)
-	c, err := Coop(tmplCoop(), now, 60*24*time.Hour)
+	c, err := Coop(tmpl, now, 60*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ph, g := c["Phases"].([]any), c["MonthlyRewardGears"].([]any)
-	if len(ph) != len(g)+1 || len(ph) < 20 || !reflect.DeepEqual(ph[:2], tmplCoop()["Phases"]) {
+	if len(ph) != len(g)+1 || len(ph) < 20 {
 		t.Fatalf("phases %d gears %d", len(ph), len(g))
+	}
+	// Past shift (whose successor already started before now) stays untouched.
+	orig := tmplCoop()["Phases"].([]any)
+	if !reflect.DeepEqual(ph[0], orig[0]) {
+		t.Fatalf("past shift modified: got %v want %v", ph[0], orig[0])
+	}
+	// Input template must not be mutated in place.
+	if !reflect.DeepEqual(tmpl["Phases"], orig) {
+		t.Fatal("input template mutated")
+	}
+	// Active shift keeps its start, stage, rare weapon and weapon set, while its EndDateTime
+	// extends seamlessly to the next shift's StartDateTime.
+	active := ph[1].(byml.Hash)
+	origActive := orig[1].(byml.Hash)
+	for _, k := range []string{"StartDateTime", "StageID", "RareWeaponID", "WeaponSets"} {
+		if !reflect.DeepEqual(active[k], origActive[k]) {
+			t.Fatalf("active shift %s changed: %v vs %v", k, active[k], origActive[k])
+		}
+	}
+	// Every active and future shift is back-to-back with zero downtime.
+	for i := 1; i < len(ph)-1; i++ {
+		cur := ph[i].(byml.Hash)
+		nxt := ph[i+1].(byml.Hash)
+		if cur["EndDateTime"] != nxt["StartDateTime"] {
+			t.Fatalf("gap between shift %d (%v) and %d (%v)", i, cur["EndDateTime"], i+1, nxt["StartDateTime"])
+		}
 	}
 	end, _ := CoopEnd(c)
 	if end.Before(now.Add(55 * 24 * time.Hour)) {
 		t.Fatalf("ends %s", end)
+	}
+	// Rerunning against the generated document at the same time is idempotent.
+	c2, err := Coop(c, now, 60*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(c["Phases"], c2["Phases"]) {
+		t.Fatal("Coop regeneration not idempotent")
+	}
+}
+
+func TestCoopClosesActiveDowntimeGapImmediately(t *testing.T) {
+	// now falls inside the legacy 6-hour gap between shift 0 (ends 12:00) and shift 1 (starts 18:00).
+	now := time.Date(2026, 11, 2, 15, 0, 0, 0, time.UTC)
+	c, err := Coop(tmplCoop(), now, 7*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ph := c["Phases"].([]any)
+	first := ph[0].(byml.Hash)
+	second := ph[1].(byml.Hash)
+	if first["EndDateTime"] != second["StartDateTime"] {
+		t.Fatalf("expected active downtime gap closed: shift 0 end=%v shift 1 start=%v", first["EndDateTime"], second["StartDateTime"])
 	}
 }

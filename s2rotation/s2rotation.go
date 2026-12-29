@@ -157,16 +157,22 @@ func VSStart(doc byml.Hash) (time.Time, error) {
 }
 
 // Coop extends the shifts (and the monthly reward gear, one per shift) until they reach
-// now+horizon. Existing shifts are never touched, so a regeneration only appends.
+// now+horizon, and closes any 6-hour downtime gap on active or upcoming shifts so Salmon Run
+// stays open 24/7. Past shifts are never modified, and each existing shift keeps its start time,
+// stage, rare weapon, and weapon set intact.
 func Coop(tmpl byml.Hash, now time.Time, horizon time.Duration) (byml.Hash, error) {
-	phases, err := list(tmpl, "Phases")
-	if err != nil || len(phases) == 0 {
+	origPhases, err := list(tmpl, "Phases")
+	if err != nil || len(origPhases) == 0 {
 		return nil, fmt.Errorf("template has no coop phases")
 	}
-	gears, err := list(tmpl, "MonthlyRewardGears")
+	origGears, err := list(tmpl, "MonthlyRewardGears")
 	if err != nil {
 		return nil, err
 	}
+	phases := make([]any, len(origPhases))
+	copy(phases, origPhases)
+	gears := make([]any, len(origGears))
+	copy(gears, origGears)
 	// Pools come from the template: weapon sets seen, stages seen, gear ids per kind.
 	weapons, stages, rare := map[int32]bool{}, map[int32]bool{}, map[int32]bool{}
 	for _, p := range phases {
@@ -203,11 +209,13 @@ func Coop(tmpl byml.Hash, now time.Time, horizon time.Duration) (byml.Hash, erro
 		return nil, err
 	}
 	prevStage, _ := last["StageID"].(int32)
-	until := now.UTC().Add(horizon)
+	nowUTC := now.UTC()
+	until := nowUTC.Add(horizon)
 	out := byml.Hash{}
 	for k, v := range tmpl {
 		out[k] = v
 	}
+	var tailNext time.Time
 	for {
 		rng := rand.New(rand.NewSource(start.Unix()))
 		gap := 42 * time.Hour
@@ -216,6 +224,7 @@ func Coop(tmpl byml.Hash, now time.Time, horizon time.Duration) (byml.Hash, erro
 		}
 		next := start.Add(gap)
 		if !next.Before(until) {
+			tailNext = next
 			break
 		}
 		st := ss[rng.Intn(len(ss))]
@@ -235,22 +244,56 @@ func Coop(tmpl byml.Hash, now time.Time, horizon time.Duration) (byml.Hash, erro
 				set = append(set, sw[i])
 			}
 		}
-		// A shift lasts its own following gap minus six hours (what the template does); that gap
-		// is decided by the seed the next iteration will use, so compute it here from the same seed.
+		// Each shift runs continuously until the next shift starts (no 6-hour closed gap); the
+		// following shift's duration uses the same seed the next iteration will use.
 		nrng := rand.New(rand.NewSource(next.Unix()))
 		ngap := 42 * time.Hour
 		if nrng.Intn(4) == 0 {
 			ngap = 48 * time.Hour
 		}
 		phases = append(phases, byml.Hash{
-			"StartDateTime": fmtT(next), "EndDateTime": fmtT(next.Add(ngap - 6*time.Hour)),
+			"StartDateTime": fmtT(next), "EndDateTime": fmtT(next.Add(ngap)),
 			"StageID": st, "RareWeaponID": rw, "WeaponSets": set,
 		})
 		gears = append(gears, byml.Hash{"DateTime": fmtT(next), "GearID": sg[rng.Intn(len(sg))], "GearKind": kinds[rng.Intn(len(kinds))]})
 		start = next
 	}
+	// Close downtime gaps on existing active, in-gap, or upcoming shifts without altering their
+	// start time, stage, or weapon pool. Splatoon 2 tests [StartDateTime, EndDateTime), so
+	// setting EndDateTime == next.StartDateTime produces seamless back-to-back shifts.
+	for i := 0; i < len(phases)-1; i++ {
+		cur, ok1 := phases[i].(byml.Hash)
+		nxt, ok2 := phases[i+1].(byml.Hash)
+		if !ok1 || !ok2 {
+			continue
+		}
+		curEnd, err1 := parseT(cur["EndDateTime"].(string))
+		nxtStart, err2 := parseT(nxt["StartDateTime"].(string))
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		if nxtStart.After(nowUTC) && curEnd.Before(nxtStart) {
+			phases[i] = cloneHashWithEnd(cur, fmtT(nxtStart))
+		}
+	}
+	if !tailNext.IsZero() && tailNext.After(nowUTC) {
+		if lastH, ok := phases[len(phases)-1].(byml.Hash); ok {
+			if lastEnd, err := parseT(lastH["EndDateTime"].(string)); err == nil && lastEnd.Before(tailNext) {
+				phases[len(phases)-1] = cloneHashWithEnd(lastH, fmtT(tailNext))
+			}
+		}
+	}
 	out["Phases"], out["MonthlyRewardGears"] = phases, gears
 	return out, nil
+}
+
+func cloneHashWithEnd(h byml.Hash, end string) byml.Hash {
+	cp := make(byml.Hash, len(h))
+	for k, v := range h {
+		cp[k] = v
+	}
+	cp["EndDateTime"] = end
+	return cp
 }
 
 // CoopEnd is when the last shift ends.

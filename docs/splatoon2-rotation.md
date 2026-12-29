@@ -26,9 +26,14 @@ with its own topic ID.
   previous phase. Phases before 2026-11-02 stay as in the template; from then on a chain seeded
   per phase start time, so a later run reproduces what was already served and only extends the
   end. Phases older than 24 h are dropped.
-- **Co-op**: existing shifts are never touched; new ones continue from the last (gap 42 h, 48 h one
-  time in four, a shift lasting its gap minus 6 h, no stage twice in a row, an occasional rare
-  weapon or all-random weapon set), one monthly reward gear per shift.
+- **Co-op**: Salmon Run runs **24/7 with no closed downtime**. Past shifts stay as in the template;
+  any active, in-gap, or upcoming shift whose `EndDateTime` falls before the next shift's
+  `StartDateTime` is extended to `next.StartDateTime` without changing its start time, stage, rare
+  weapon, or weapon pool. Newly appended shifts continue from the last (42 h, or 48 h one time in
+  four, running continuously until the next shift starts, no stage twice in a row, an occasional
+  rare weapon or all-random weapon set), with one monthly reward gear per shift. Splatoon 2 tests
+  `[StartDateTime, EndDateTime)` (`StartDateTime <= now < EndDateTime`), so back-to-back shifts have
+  zero overlap and zero closed gap.
 - `manifest.json` gets new sizes, hashes and a validity window (first VS phase to last VS phase end).
   Everything is written by temp file + rename; the manifest last.
 - Datasets are read when bcatserve starts, so it must be restarted after a run.
